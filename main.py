@@ -105,9 +105,14 @@ async def on_channel_upload(client, message):
         f"Ready to stream!\nCopy this link into Supabase:\n`{stream_url}`",
         quote=True,
     )
-
 async def start_services():
     await bot.start()
+    try:
+        chat = await bot.get_chat(BIN_CHANNEL)
+        print(f"Connected to vault channel: {chat.title} ({chat.id})")
+    except Exception as e:
+        print(f"Could not resolve BIN_CHANNEL on startup: {e}")
+
     app = web.Application()
     app.add_routes(routes)
     runner = web.AppRunner(app)
@@ -115,6 +120,8 @@ async def start_services():
     site = web.TCPSite(runner, "0.0.0.0", PORT)
     await site.start()
     print(f"Streaming server active on port {PORT}")
+
+
 
 if __name__ == "__main__":
     import asyncio
