@@ -1,3 +1,4 @@
+import asyncio
 import os
 from aiohttp import web
 from pyrogram import Client, filters
@@ -19,9 +20,11 @@ bot = Client(
 
 routes = web.RouteTableDef()
 
+
 @routes.get("/")
 async def health(request):
     return web.Response(text="Veejay Stream Proxy Running")
+
 
 @routes.route("*", "/stream/{msg_id}")
 async def stream_handler(request):
@@ -36,7 +39,14 @@ async def stream_handler(request):
         )
 
     msg_id = int(request.match_info["msg_id"])
-    msg = await bot.get_messages(BIN_CHANNEL, msg_id)
+
+    # Ensure channel peer is resolved in memory before fetching message
+    try:
+        msg = await bot.get_messages(BIN_CHANNEL, msg_id)
+    except KeyError:
+        await bot.get_chat(BIN_CHANNEL)
+        msg = await bot.get_messages(BIN_CHANNEL, msg_id)
+
     media = msg.video or msg.document
     if not media:
         return web.Response(status=404, text="Video not found")
@@ -97,6 +107,7 @@ async def stream_handler(request):
 
     return resp
 
+
 @bot.on_message(filters.chat(BIN_CHANNEL) & (filters.video | filters.document))
 async def on_channel_upload(client, message):
     host = FQDN or "https://onrender.com"
@@ -105,13 +116,15 @@ async def on_channel_upload(client, message):
         f"Ready to stream!\nCopy this link into Supabase:\n`{stream_url}`",
         quote=True,
     )
+
+
 async def start_services():
     await bot.start()
     try:
         chat = await bot.get_chat(BIN_CHANNEL)
         print(f"Connected to vault channel: {chat.title} ({chat.id})")
     except Exception as e:
-        print(f"Could not resolve BIN_CHANNEL on startup: {e}")
+        print(f"Note: Could not resolve BIN_CHANNEL on boot ({e}) - send a message in channel to cache peer.")
 
     app = web.Application()
     app.add_routes(routes)
@@ -122,9 +135,7 @@ async def start_services():
     print(f"Streaming server active on port {PORT}")
 
 
-
 if __name__ == "__main__":
-    import asyncio
     loop = asyncio.get_event_loop()
     loop.run_until_complete(start_services())
     loop.run_forever()
